@@ -62,6 +62,10 @@ class TaskManager {
 
     this.tasks.push(newTask)
     this.saveTasks()
+
+    if (this.tasks.some(task => task.title.toLowerCase() === trimmedTitle.toLowerCase())) {
+  return
+}
   }
 
   public increaseProgress(id: number): void {
@@ -216,6 +220,10 @@ class App {
       const target = Number(taskTargetInput?.value ?? 0)
 
       this.taskManager.addTask(title, target)
+
+      taskTitleInput!.value = ''
+      taskTargetInput!.value = ''
+
       this.render()
     })
   }
