@@ -10,6 +10,7 @@ interface Task {
 class TaskManager {
   private tasks: Task[] = []
   private storageKey = 'jobSearchWeeklyTasks'
+  private lastUpdatedKey = 'lastUpdated'
 
   constructor() {
     this.tasks = this.loadTasks()
@@ -36,10 +37,31 @@ class TaskManager {
 
   private saveTasks(): void {
     localStorage.setItem(this.storageKey, JSON.stringify(this.tasks))
+    localStorage.setItem(this.lastUpdatedKey, new Date().toLocaleString())
   }
 
   public getTasks(): Task[] {
     return this.tasks
+  }
+
+  public getLastUpdated(): string | null {
+    return localStorage.getItem(this.lastUpdatedKey)
+  }
+
+  public addTask(title: string, target: number): void {
+    const trimmedTitle = title.trim()
+
+    if (!trimmedTitle || target < 1) return
+
+    const newTask: Task = {
+      id: Date.now(),
+      title: trimmedTitle,
+      target,
+      completed: 0,
+    }
+
+    this.tasks.push(newTask)
+    this.saveTasks()
   }
 
   public increaseProgress(id: number): void {
@@ -86,17 +108,24 @@ class App {
 
   private createTaskCard(task: Task): string {
     const percent = Math.round((task.completed / task.target) * 100)
+    const goalReachedMessage =
+      task.completed === task.target
+        ? `<p class="complete">✅ Goal reached!</p>`
+        : ''
 
     return `
       <div class="task-card">
         <h2>${task.title}</h2>
         <p><strong>Progress:</strong> ${task.completed} / ${task.target}</p>
+        ${goalReachedMessage}
         <div class="progress-bar">
           <div class="progress-fill" style="width: ${percent}%"></div>
         </div>
         <div class="button-group">
           <button class="decrease-btn" data-id="${task.id}">-1</button>
-          <button class="increase-btn" data-id="${task.id}">+1</button>
+          <button class="increase-btn" data-id="${task.id}" ${
+            task.completed === task.target ? 'disabled' : ''
+          }>+1</button>
         </div>
       </div>
     `
@@ -104,11 +133,39 @@ class App {
 
   private render(): void {
     const tasks = this.taskManager.getTasks()
+    const totalCompleted = tasks.reduce((sum, task) => sum + task.completed, 0)
+    const totalTarget = tasks.reduce((sum, task) => sum + task.target, 0)
+    const lastUpdated = this.taskManager.getLastUpdated()
 
     this.root.innerHTML = `
       <div class="app-container">
         <h1>Weekly Job Search Tracker</h1>
         <p class="subtitle">Track your weekly goals and keep building momentum.</p>
+
+        <div class="form-card">
+          <h2>Add Custom Weekly Task</h2>
+          <form id="task-form" class="task-form">
+            <input
+              id="task-title"
+              type="text"
+              placeholder="Task title"
+              required
+            />
+            <input
+              id="task-target"
+              type="number"
+              placeholder="Target"
+              min="1"
+              required
+            />
+            <button type="submit">Add Task</button>
+          </form>
+        </div>
+
+        <h2 class="summary">Total Progress: ${totalCompleted} / ${totalTarget}</h2>
+        <p class="updated-text">
+          <strong>Last Updated:</strong> ${lastUpdated ?? 'Not updated yet'}
+        </p>
 
         <div class="task-list">
           ${tasks.map((task) => this.createTaskCard(task)).join('')}
@@ -127,6 +184,9 @@ class App {
     const increaseButtons = document.querySelectorAll('.increase-btn')
     const decreaseButtons = document.querySelectorAll('.decrease-btn')
     const resetButton = document.getElementById('reset-btn')
+    const taskForm = document.getElementById('task-form') as HTMLFormElement | null
+    const taskTitleInput = document.getElementById('task-title') as HTMLInputElement | null
+    const taskTargetInput = document.getElementById('task-target') as HTMLInputElement | null
 
     increaseButtons.forEach((button) => {
       button.addEventListener('click', () => {
@@ -146,6 +206,16 @@ class App {
 
     resetButton?.addEventListener('click', () => {
       this.taskManager.resetAllTasks()
+      this.render()
+    })
+
+    taskForm?.addEventListener('submit', (event) => {
+      event.preventDefault()
+
+      const title = taskTitleInput?.value ?? ''
+      const target = Number(taskTargetInput?.value ?? 0)
+
+      this.taskManager.addTask(title, target)
       this.render()
     })
   }
